@@ -12,7 +12,23 @@ function cellNum(cell){
 function normType(t){ return (t || "").trim().toLowerCase(); }
 
 let GAMES_MAP = {};
-function setGamesMap(games){ GAMES_MAP = games || {}; }
+let GAMES_LOWER = new Map();
+function setGamesMap(games){
+  GAMES_MAP = games || {};
+  GAMES_LOWER = new Map();
+  Object.keys(GAMES_MAP).forEach(abbr => {
+    const lk = abbr.toLowerCase();
+    if (!GAMES_LOWER.has(lk)) GAMES_LOWER.set(lk, []);
+    GAMES_LOWER.get(lk).push(abbr);
+  });
+}
+
+function gameLinkFor(base){
+  if (!base) return "";
+  if (Object.prototype.hasOwnProperty.call(GAMES_MAP, base)) return GAMES_MAP[base];
+  const cands = GAMES_LOWER.get(base.toLowerCase());
+  return cands && cands.length === 1 ? GAMES_MAP[cands[0]] : "";
+}
 
 function resolveTowerLinks(t){
   if (t._linkList) return t._linkList;
@@ -24,7 +40,7 @@ function resolveTowerLinks(t){
   } else {
     let j = 0;
     out = locs.map(loc => {
-      const known = GAMES_MAP[baseGameName(loc).toLowerCase()];
+      const known = gameLinkFor(baseGameName(loc));
       return known || links[j++] || "";
     });
   }

@@ -339,19 +339,48 @@ async function fetchSheetByName(name) {
 }
 
 function gameKey(s) {
-  return String(s || "").trim().toLowerCase();
+  // Keep the original case: "pp" and "PP" are different games.
+  return String(s || "").trim();
 }
 
 function parseGamesSheet(json) {
   const games = {};
+  const lowerSeen = new Map();
   for (const row of json.table?.rows || []) {
     const c = row.c || [];
     const abbr = gameKey(cellText(c[0]));
     const url = cellText(c[2]);
     if (!abbr || !/^https?:\/\//i.test(url)) continue;
-    if (!(abbr in games)) games[abbr] = url;
+    if (abbr in games) {
+      console.warn(`Duplicate abbreviation "${abbr}" in the games sheet, keeping the first URL`);
+      continue;
+    }
+    games[abbr] = url;
+    const lk = abbr.toLowerCase();
+    if (lowerSeen.has(lk) && lowerSeen.get(lk) !== abbr) {
+      console.warn(`Games sheet has both "${lowerSeen.get(lk)}" and "${abbr}" — matching is case-sensitive, they are treated as different games`);
+    } else if (!lowerSeen.has(lk)) {
+      lowerSeen.set(lk, abbr);
+    }
   }
   return games;
+}
+
+function buildGamesLowerIndex(games) {
+  const idx = new Map();
+  Object.keys(games).forEach(abbr => {
+    const lk = abbr.toLowerCase();
+    if (!idx.has(lk)) idx.set(lk, []);
+    idx.get(lk).push(abbr);
+  });
+  return idx;
+}
+
+function isKnownGame(base, games, gamesLower) {
+  if (!base) return false;
+  if (base in games) return true;
+  const cands = gamesLower.get(base.toLowerCase());
+  return !!cands && cands.length === 1;
 }
 
 function splitList(s) {
@@ -363,11 +392,11 @@ function baseGameOf(loc) {
   return (i === -1 ? loc : loc.slice(0, i)).trim();
 }
 
-function compactLinks(location, link, games) {
+function compactLinks(location, link, games, gamesLower) {
   const locs = splitList(location);
   const links = splitList(link);
   if (!links.length || links.length !== locs.length) return links.join("; ");
-  const kept = links.filter((_, i) => !(gameKey(baseGameOf(locs[i])) in games));
+  const kept = links.filter((_, i) => !isKnownGame(baseGameOf(locs[i]), games, gamesLower));
   return kept.join("; ");
 }
 
@@ -435,6 +464,7 @@ async function main() {
   const gamesJson = await fetchSheetByName(GAMES_SHEET_NAME);
   const games = parseGamesSheet(gamesJson);
   if (!Object.keys(games).length) throw new Error('The "' + GAMES_SHEET_NAME + '" sheet returned no games, refusing to overwrite data.json');
+  const gamesLower = buildGamesLowerIndex(games);
 
   const json = await fetchSheet(0);
 
@@ -532,7 +562,7 @@ async function main() {
       author: cellText(c[iAuth]),
       quality: cellText(c[iQual]).toUpperCase(),
       location: cellText(c[iLoc]),
-      link: compactLinks(cellText(c[iLoc]), cellText(c[iLink]), games),
+      link: compactLinks(cellText(c[iLoc]), cellText(c[iLink]), games, gamesLower),
       tags,
       lengthRaw,
       ranked,

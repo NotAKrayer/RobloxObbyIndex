@@ -35,12 +35,21 @@
 
   <div class="dropdown" id="diffDropdown">
     <button class="dropdown-btn" id="diffBtn">Difficulty ▾</button>
-    <div class="dropdown-menu" id="diffMenu"></div>
-  </div>
-
-  <div class="dropdown" id="tierDropdown">
-    <button class="dropdown-btn" id="tierBtn">Tier ▾</button>
-    <div class="dropdown-menu" id="tierMenu"></div>
+    <div class="dropdown-menu diff-menu" id="diffMenu">
+      <div class="seg diff-seg" id="diffKinds">
+        <button type="button" data-kind="etoh" class="shown">EToH</button>
+        <button type="button" data-kind="tier">Tier</button>
+        <button type="button" data-kind="jump">Jump</button>
+      </div>
+      <div class="diff-panel" id="diffEtohPanel"></div>
+      <div class="diff-panel" id="diffTierPanel" style="display:none"></div>
+      <div class="diff-panel" id="diffJumpPanel" style="display:none">
+        <div class="diff-jump">
+          <span class="diff-jump-label">Jump Difficulty ≥</span>
+          <input type="text" inputmode="decimal" id="minDiff" placeholder="e.g. 4.5">
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="dropdown" id="tagDropdown">
@@ -93,7 +102,6 @@
 
   <button id="dir">▼ High → Low</button>
   <input type="text" id="search" placeholder="Search" style="min-width:160px">
-  <input type="text" id="minDiff" placeholder="Jump Difficulty ≥" style="min-width:140px">
 </div>
 
 <div class="filters" id="packFilters" style="display:none">

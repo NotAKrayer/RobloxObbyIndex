@@ -79,6 +79,25 @@ function splitFilters(map){
   return { include, exclude };
 }
 
+function diffKeyOf(t){
+  const nt = normType(t.tier);
+  const d = t.difficulty;
+  if (isUnknownDiff(d)) return UNKNOWN;
+  if (RAW_TYPES.includes(nt) || TIER_TYPES.includes(nt)) return null;
+  if (isTextOnlyDiff(d)) return d.index;
+  const ci = diffClass(d);
+  return ci == null ? null : ci;
+}
+
+function tierKeyOf(t){
+  const nt = normType(t.tier);
+  if (!TIER_TYPES.includes(nt) || t.difficulty == null) return null;
+  if (isUnknownDiff(t.difficulty) || isTextOnlyDiff(t.difficulty)) return null;
+  const raw = isTierSubtierDiff(t.difficulty) ? t.difficulty.tierNum : t.difficulty;
+  const tierNum = Math.floor(raw);
+  return tierNum > 25 ? "25+" : String(tierNum);
+}
+
 const LITERAL_IDX = DIFFS.indexOf("Literal");
 
 function isHarderThanLiteral(t){
@@ -96,24 +115,17 @@ function visibleUniverse(){
 function getFilteredTowersNoSearch() {
   let arr = visibleUniverse().slice();
 
-  if (state.diffFilters.size) {
-    const { include, exclude } = splitFilters(state.diffFilters);
-
-    function diffKeyOf(t){
-      const nt = normType(t.tier);
-      const d = t.difficulty;
-      if (isUnknownDiff(d)) return UNKNOWN;
-      if (RAW_TYPES.includes(nt) || TIER_TYPES.includes(nt)) return null;
-      if (isTextOnlyDiff(d)) return d.index;
-      const ci = diffClass(d);
-      return ci == null ? null : ci;
-    }
-
+  if (state.diffFilters.size || state.tierFilters.size) {
+    const dSplit = splitFilters(state.diffFilters);
+    const tSplit = splitFilters(state.tierFilters);
+    const hasInclude = dSplit.include.size > 0 || tSplit.include.size > 0;
     arr = arr.filter(t => {
-      const key = diffKeyOf(t);
-      if (key != null && exclude.has(key)) return false;
-      if (!include.size) return true;
-      return key != null && include.has(key);
+      const dk = diffKeyOf(t);
+      const tk = tierKeyOf(t);
+      if (dk != null && dSplit.exclude.has(dk)) return false;
+      if (tk != null && tSplit.exclude.has(tk)) return false;
+      if (!hasInclude) return true;
+      return (dk != null && dSplit.include.has(dk)) || (tk != null && tSplit.include.has(tk));
     });
   }
 
@@ -142,26 +154,6 @@ function getFilteredTowersNoSearch() {
       if (exclude.has(t.tier)) return false;
       if (!include.size) return true;
       return include.has(t.tier);
-    });
-  }
-
-  if (state.tierFilters.size) {
-    const { include, exclude } = splitFilters(state.tierFilters);
-
-    function tierKeyOf(t){
-      const nt = normType(t.tier);
-      if (!TIER_TYPES.includes(nt) || t.difficulty == null) return null;
-      if (isUnknownDiff(t.difficulty) || isTextOnlyDiff(t.difficulty)) return null;
-      const raw = isTierSubtierDiff(t.difficulty) ? t.difficulty.tierNum : t.difficulty;
-      const tierNum = Math.floor(raw);
-      return tierNum > 25 ? "25+" : String(tierNum);
-    }
-
-    arr = arr.filter(t => {
-      const key = tierKeyOf(t);
-      if (key != null && exclude.has(key)) return false;
-      if (!include.size) return true;
-      return key != null && include.has(key);
     });
   }
 

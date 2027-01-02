@@ -61,6 +61,10 @@ const infoEl = document.getElementById("info");
 const diffMenu = document.getElementById("diffMenu");
 const diffBtn = document.getElementById("diffBtn");
 const diffDropdown = document.getElementById("diffDropdown");
+const diffKinds = document.getElementById("diffKinds");
+const diffEtohPanel = document.getElementById("diffEtohPanel");
+const diffTierPanel = document.getElementById("diffTierPanel");
+const diffJumpPanel = document.getElementById("diffJumpPanel");
 
 const qualityMenu = document.getElementById("qualityMenu");
 const qualityBtn = document.getElementById("qualityBtn");
@@ -77,10 +81,6 @@ const typeBtn = document.getElementById("typeBtn");
 const typeDropdown = document.getElementById("typeDropdown");
 const typeList = document.getElementById("typeList");
 const typeSearchInput = document.getElementById("typeSearch");
-
-const tierMenu = document.getElementById("tierMenu");
-const tierBtn = document.getElementById("tierBtn");
-const tierDropdown = document.getElementById("tierDropdown");
 
 const authorMenu = document.getElementById("authorMenu");
 const authorBtn = document.getElementById("authorBtn");
@@ -118,13 +118,43 @@ function buildTristateOption(container, map, key, labelText, onChange){
 }
 
 const TIER_BANDS = Array.from({length:26}, (_, i) => String(i)).concat(["25+"]);
-DIFFS.forEach((d, i) => {
-  buildTristateOption(diffMenu, state.diffFilters, i, d);
-});
+const diffSelectAllBtns = [];
 
-(function addUnknownFilterOption(){
-  buildTristateOption(diffMenu, state.diffFilters, UNKNOWN, "Unknown");
-})();
+function buildDiffOptions(container, map, entries){
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "select-all-btn";
+  btn.textContent = "Select All";
+  container.appendChild(btn);
+  const opts = entries.map(([key, text]) => ({ key, el: buildTristateOption(container, map, key, text) }));
+  diffSelectAllBtns.push({ btn, map, opts });
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const deselect = opts.length > 0 && opts.every(o => map.get(o.key) === "include");
+    opts.forEach(o => {
+      const sw = o.el.querySelector(".tristate");
+      o.el.classList.remove("state-include", "state-exclude");
+      sw.classList.remove("state-include", "state-exclude");
+      if (deselect) map.delete(o.key);
+      else {
+        map.set(o.key, "include");
+        o.el.classList.add("state-include");
+        sw.classList.add("state-include");
+      }
+    });
+    updateBtnLabels();
+    renderList();
+  };
+}
+
+function syncSelectAllBtns(){
+  diffSelectAllBtns.forEach(({ btn, map, opts }) => {
+    const all = opts.length > 0 && opts.every(o => map.get(o.key) === "include");
+    btn.textContent = all ? "Deselect All" : "Select All";
+  });
+}
+
+buildDiffOptions(diffEtohPanel, state.diffFilters, DIFFS.map((d, i) => [i, d]).concat([[UNKNOWN, "Unknown"]]));
 
 QUALITIES.forEach(q => {
   buildTristateOption(qualityMenu, state.qualityFilters, q, q);
@@ -255,15 +285,26 @@ gameSearchInput.addEventListener("input", e => {
   renderGameList();
 });
 
-TIER_BANDS.forEach(band => {
-  buildTristateOption(tierMenu, state.tierFilters, band, "Tier " + band);
+buildDiffOptions(diffTierPanel, state.tierFilters, TIER_BANDS.map(band => [band, "Tier " + band]));
+
+function setDiffKind(kind){
+  diffKinds.querySelectorAll("button").forEach(b => b.classList.toggle("shown", b.dataset.kind === kind));
+  diffEtohPanel.style.display = kind === "etoh" ? "" : "none";
+  diffTierPanel.style.display = kind === "tier" ? "" : "none";
+  diffJumpPanel.style.display = kind === "jump" ? "" : "none";
+}
+diffKinds.querySelectorAll("button").forEach(b => {
+  b.onclick = (e) => {
+    e.stopPropagation();
+    setDiffKind(b.dataset.kind);
+  };
 });
 
-[[diffBtn, diffMenu, diffDropdown],[qualityBtn, qualityMenu, qualityDropdown],[tagBtn, tagMenu, tagDropdown],[typeBtn, typeMenu, typeDropdown],[tierBtn, tierMenu, tierDropdown],[authorBtn, authorMenu, authorDropdown],[gameBtn, gameMenu, gameDropdown]].forEach(([btn, menu, dd]) => {
+[[diffBtn, diffMenu, diffDropdown],[qualityBtn, qualityMenu, qualityDropdown],[tagBtn, tagMenu, tagDropdown],[typeBtn, typeMenu, typeDropdown],[authorBtn, authorMenu, authorDropdown],[gameBtn, gameMenu, gameDropdown]].forEach(([btn, menu, dd]) => {
   btn.onclick = (e) => {
     e.stopPropagation();
     const wasOpen = menu.classList.contains("open");
-    [diffMenu, qualityMenu, tagMenu, typeMenu, tierMenu, authorMenu, gameMenu].forEach(m => m.classList.remove("open"));
+    [diffMenu, qualityMenu, tagMenu, typeMenu, authorMenu, gameMenu].forEach(m => m.classList.remove("open"));
     if (!wasOpen) {
       menu.classList.add("open");
       if (menu === tagMenu) tagSearchInput.focus();
@@ -278,7 +319,6 @@ document.addEventListener("click", (e) => {
   if (!qualityDropdown.contains(e.target)) qualityMenu.classList.remove("open");
   if (!tagDropdown.contains(e.target)) tagMenu.classList.remove("open");
   if (!typeDropdown.contains(e.target)) typeMenu.classList.remove("open");
-  if (!tierDropdown.contains(e.target)) tierMenu.classList.remove("open");
   if (!authorDropdown.contains(e.target)) authorMenu.classList.remove("open");
   if (!gameDropdown.contains(e.target)) gameMenu.classList.remove("open");
 });
@@ -293,14 +333,24 @@ function filterBtnLabel(base, map){
   return base + " (" + parts.join(" ") + ") ▾";
 }
 
+function diffFilterBtnLabel(){
+  let inc = 0, exc = 0;
+  [state.diffFilters, state.tierFilters].forEach(m => m.forEach(v => v === "exclude" ? exc++ : inc++));
+  const parts = [];
+  if (inc) parts.push(inc + "+");
+  if (exc) parts.push(exc + "-");
+  if (state.minDiff != null) parts.push("Jump ≥ " + state.minDiff);
+  return "Difficulty" + (parts.length ? " (" + parts.join(" ") + ")" : "") + " ▾";
+}
+
 function updateBtnLabels(){
-  diffBtn.textContent = filterBtnLabel("Difficulty", state.diffFilters);
+  diffBtn.textContent = diffFilterBtnLabel();
   qualityBtn.textContent = filterBtnLabel("Quality", state.qualityFilters);
   tagBtn.textContent = filterBtnLabel("Tags", state.tagFilters);
   typeBtn.textContent = filterBtnLabel("Type", state.typeFilters);
-  tierBtn.textContent = filterBtnLabel("Tier", state.tierFilters);
   authorBtn.textContent = filterBtnLabel("Authors", state.authorFilters);
   gameBtn.textContent = filterBtnLabel("Game", state.gameFilters);
+  syncSelectAllBtns();
 }
 
 document.getElementById("clear").onclick = () => {
@@ -325,7 +375,8 @@ document.getElementById("clear").onclick = () => {
   renderAuthorList();
   renderGameList();
   if (minDiffInput) minDiffInput.value = "";
-  [diffMenu, qualityMenu, tagMenu, typeMenu, tierMenu, authorMenu, gameMenu].forEach(menu => {
+  setDiffKind("etoh");
+  [diffMenu, qualityMenu, tagMenu, typeMenu, authorMenu, gameMenu].forEach(menu => {
     menu.querySelectorAll("label").forEach(label => {
       label.classList.remove("state-include", "state-exclude");
       const sw = label.querySelector(".tristate");
@@ -343,6 +394,7 @@ if (minDiffInput) {
   minDiffInput.oninput = e => {
     const v = parseFloat(e.target.value.replace(",", "."));
     state.minDiff = isNaN(v) ? null : v;
+    updateBtnLabels();
     renderList();
   };
 }
